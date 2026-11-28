@@ -38,14 +38,14 @@ model Taller {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  usuarios            Usuario[]
-  productos           Producto[]
-  ventas              Venta[]
-  transferenciasOrigen  Transferencia[] @relation("TransferenciaOrigen")
-  transferenciasDestino Transferencia[] @relation("TransferenciaDestino")
-  operarios           OperarioTaller[]
-  liquidaciones       LiquidacionOperario[]
-  logs                AuditLog[]
+  usuarios              Usuario[]
+  productos             Producto[]
+  ventas                Venta[]
+  transferenciasOrigen  Transferencia[]       @relation("TransferenciaOrigen")
+  transferenciasDestino Transferencia[]       @relation("TransferenciaDestino")
+  operarios             OperarioTaller[]
+  liquidaciones         LiquidacionOperario[]
+  logs                  AuditLog[]
 }
 
 model Usuario {
@@ -60,15 +60,15 @@ model Usuario {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  taller            Taller?               @relation(fields: [tallerId], references: [id])
-  operario          Operario?             @relation(fields: [operarioId], references: [id])
-  ventas            Venta[]
-  movimientos       MovimientoInventario[]
-  transferencias    Transferencia[]
-  devoluciones      Devolucion[]
-  logs              AuditLog[]
-  tasasActualizadas TasaCambio[]
-  liquidacionesCerradas LiquidacionOperario[] @relation("LiquidacionCerradaPor")
+  taller                Taller?                @relation(fields: [tallerId], references: [id])
+  operario              Operario?              @relation(fields: [operarioId], references: [id])
+  ventas                Venta[]
+  movimientos           MovimientoInventario[]
+  transferencias        Transferencia[]
+  devoluciones          Devolucion[]
+  logs                  AuditLog[]
+  tasasActualizadas     TasaCambio[]
+  liquidacionesCerradas LiquidacionOperario[]  @relation("LiquidacionCerradaPor")
 }
 
 model Operario {
@@ -78,12 +78,12 @@ model Operario {
   activo    Boolean  @default(true)
   createdAt DateTime @default(now())
 
-  usuarios      Usuario[]
-  talleres      OperarioTaller[]
-  ventaItems    VentaItem[]
-  lineas        LiquidacionLinea[]
-  pagos         PagoLiquidacion[]
-  ajustes       AjusteLiquidacion[]
+  usuarios   Usuario[]
+  talleres   OperarioTaller[]
+  ventaItems VentaItem[]
+  lineas     LiquidacionLinea[]
+  pagos      PagoLiquidacion[]
+  ajustes    AjusteLiquidacion[]
 }
 
 model OperarioTaller {
@@ -97,30 +97,31 @@ model OperarioTaller {
 }
 
 model Producto {
-  id                 String   @id @default(cuid())
-  tallerId           String
-  codigoInterno      String
-  codigoBarras       String
-  categoria          String
-  nombre             String
-  tipo               String // VENTA | SERVICIO_ELECTRONICA | SERVICIO_INFORMATICA
-  cantidad           Int      @default(0) // solo productos; servicios siempre 1 en líneas
-  costo              Decimal  @default(0)
-  unidad             String   @default("u")
-  stockMinimo        Int      @default(0)
-  precio             Decimal  @default(0)
-  monedaPrecio       String   @default("CUP") // CUP | USD | EUR
-  pagoOperarioTipo   String   @default("FIJO") // FIJO | PORCENTAJE
-  pagoOperarioValor  Decimal  @default(0)
-  garantiaDias       Int      @default(0)
-  activo             Boolean  @default(true)
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  id                String   @id @default(cuid())
+  tallerId          String
+  codigoInterno     String
+  codigoBarras      String
+  categoria         String
+  nombre            String
+  tipo              String // VENTA | SERVICIO_ELECTRONICA | SERVICIO_INFORMATICA
+  cantidad          Int      @default(0) // solo productos; servicios siempre 1 en líneas
+  costo             Decimal  @default(0)
+  unidad            String   @default("u")
+  stockMinimo       Int      @default(0)
+  precio            Decimal  @default(0)
+  monedaPrecio      String   @default("CUP") // CUP | USD | EUR
+  pagoOperarioTipo  String   @default("FIJO") // FIJO | PORCENTAJE
+  pagoOperarioValor Decimal  @default(0)
+  garantiaDias      Int      @default(0)
+  activo            Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
-  taller        Taller                 @relation(fields: [tallerId], references: [id])
-  movimientos   MovimientoInventario[]
-  ventaItems    VentaItem[]
+  taller         Taller                 @relation(fields: [tallerId], references: [id])
+  movimientos    MovimientoInventario[]
+  ventaItems     VentaItem[]
   transferencias Transferencia[]
+  imagenes       ImagenProducto[]
 
   @@unique([tallerId, codigoInterno])
   @@unique([tallerId, codigoBarras])
@@ -128,25 +129,41 @@ model Producto {
   @@index([tallerId, categoria])
 }
 
-model MovimientoInventario {
-  id             String   @id @default(cuid())
-  productoId     String
-  tipo           String // TipoMovimiento
-  cantidad       Int // magnitud; para AJUSTE puede ser negativo
-  costoUnitario  Decimal  @default(0)
-  usuarioId      String?
-  ventaId        String?
-  transferenciaId String?
-  devolucionId   String?
-  nota           String?
-  fecha          DateTime @default(now())
+// Imágenes de un producto: cada URL queda asociada al id del producto
+// (un producto puede tener varias). El archivo vive en ImageKit.io; aquí
+// solo se guarda la URL original (la versión optimizada — WebP, tamaño —
+// la genera el CDN de ImageKit al vuelo con ?tr=…).
+model ImagenProducto {
+  id         String   @id @default(cuid())
+  productoId String
+  url        String
+  orden      Int      @default(0)
+  createdAt  DateTime @default(now())
 
-  producto     Producto     @relation(fields: [productoId], references: [id])
-  usuario      Usuario?     @relation(fields: [usuarioId], references: [id])
-  venta        Venta?       @relation(fields: [ventaId], references: [id])
+  producto Producto @relation(fields: [productoId], references: [id], onDelete: Cascade)
+
+  @@index([productoId])
+}
+
+model MovimientoInventario {
+  id              String   @id @default(cuid())
+  productoId      String
+  tipo            String // TipoMovimiento
+  cantidad        Int // magnitud; para AJUSTE puede ser negativo
+  costoUnitario   Decimal  @default(0)
+  usuarioId       String?
+  ventaId         String?
+  transferenciaId String?
+  devolucionId    String?
+  nota            String?
+  fecha           DateTime @default(now())
+
+  producto      Producto       @relation(fields: [productoId], references: [id])
+  usuario       Usuario?       @relation(fields: [usuarioId], references: [id])
+  venta         Venta?         @relation(fields: [ventaId], references: [id])
   transferencia Transferencia? @relation(fields: [transferenciaId], references: [id])
-  devolucion   Devolucion?  @relation(fields: [devolucionId], references: [id])
-  garantias    Garantia[]
+  devolucion    Devolucion?    @relation(fields: [devolucionId], references: [id])
+  garantias     Garantia[]
 
   @@index([productoId, fecha])
   @@index([ventaId])
@@ -155,19 +172,19 @@ model MovimientoInventario {
 }
 
 model Transferencia {
-  id               String   @id @default(cuid())
+  id              String   @id @default(cuid())
   tallerOrigenId  String
   tallerDestinoId String
-  productoId       String
-  cantidad         Int
-  usuarioId        String?
-  fecha            DateTime @default(now())
-  nota             String?
+  productoId      String
+  cantidad        Int
+  usuarioId       String?
+  fecha           DateTime @default(now())
+  nota            String?
 
-  tallerOrigen  Taller   @relation("TransferenciaOrigen", fields: [tallerOrigenId], references: [id])
-  tallerDestino Taller   @relation("TransferenciaDestino", fields: [tallerDestinoId], references: [id])
-  producto      Producto @relation(fields: [productoId], references: [id])
-  usuario       Usuario? @relation(fields: [usuarioId], references: [id])
+  tallerOrigen  Taller                 @relation("TransferenciaOrigen", fields: [tallerOrigenId], references: [id])
+  tallerDestino Taller                 @relation("TransferenciaDestino", fields: [tallerDestinoId], references: [id])
+  producto      Producto               @relation(fields: [productoId], references: [id])
+  usuario       Usuario?               @relation(fields: [usuarioId], references: [id])
   movimientos   MovimientoInventario[]
 
   @@index([productoId])
@@ -198,13 +215,13 @@ model Venta {
   ventaMostrador    Boolean  @default(false)
   plantillaId       String? // plantilla de ticket usada al imprimir (null → diseño por defecto)
 
-  taller      Taller         @relation(fields: [tallerId], references: [id])
-  cliente     Cliente?       @relation(fields: [clienteId], references: [id])
-  vendedor    Usuario        @relation(fields: [vendedorUsuarioId], references: [id])
-  plantilla   PlantillaTicket? @relation(fields: [plantillaId], references: [id])
-  items       VentaItem[]
-  pagos       PagoVenta[]
-  movimientos MovimientoInventario[]
+  taller       Taller                 @relation(fields: [tallerId], references: [id])
+  cliente      Cliente?               @relation(fields: [clienteId], references: [id])
+  vendedor     Usuario                @relation(fields: [vendedorUsuarioId], references: [id])
+  plantilla    PlantillaTicket?       @relation(fields: [plantillaId], references: [id])
+  items        VentaItem[]
+  pagos        PagoVenta[]
+  movimientos  MovimientoInventario[]
   devoluciones Devolucion[]
 
   @@index([tallerId, fecha])
@@ -234,13 +251,13 @@ model VentaItem {
   // Se ingresa en la moneda del ítem (monedaPrecio) y se convierte a CUP con la
   // tasa snapshot de la venta para el cálculo de pagos.
   costoAdicional            Decimal? @default(0)
-  descripcionAdicional       String?  // notas por línea: IMEI, falla, color, etc.
+  descripcionAdicional      String? // notas por línea: IMEI, falla, color, etc.
 
-  venta     Venta      @relation(fields: [ventaId], references: [id])
-  producto  Producto   @relation(fields: [productoId], references: [id])
-  operario  Operario?  @relation(fields: [operarioId], references: [id])
+  venta           Venta            @relation(fields: [ventaId], references: [id])
+  producto        Producto         @relation(fields: [productoId], references: [id])
+  operario        Operario?        @relation(fields: [operarioId], references: [id])
   devolucionItems DevolucionItem[]
-  garantias Garantia[]
+  garantias       Garantia[]
 
   @@index([ventaId])
   @@index([operarioId])
@@ -248,14 +265,14 @@ model VentaItem {
 }
 
 model PagoVenta {
-  id            String   @id @default(cuid())
-  ventaId       String
-  metodo        String // EFECTIVO | TRANSFERENCIA | ZELLE
-  moneda        String // CUP | USD | EUR
-  monto         Decimal
-  tasaAplicada  Decimal  @default(1)
-  montoCUP      Decimal
-  referencia    String?
+  id           String  @id @default(cuid())
+  ventaId      String
+  metodo       String // EFECTIVO | TRANSFERENCIA | ZELLE
+  moneda       String // CUP | USD | EUR
+  monto        Decimal
+  tasaAplicada Decimal @default(1)
+  montoCUP     Decimal
+  referencia   String?
 
   venta Venta @relation(fields: [ventaId], references: [id])
 
@@ -271,11 +288,11 @@ model Devolucion {
   totalCUP  Decimal  @default(0)
   codigo    String   @unique
 
-  venta   Venta             @relation(fields: [ventaId], references: [id])
-  usuario Usuario?          @relation(fields: [usuarioId], references: [id])
-  items   DevolucionItem[]
+  venta       Venta                  @relation(fields: [ventaId], references: [id])
+  usuario     Usuario?               @relation(fields: [usuarioId], references: [id])
+  items       DevolucionItem[]
   movimientos MovimientoInventario[]
-  ajustes AjusteLiquidacion[]
+  ajustes     AjusteLiquidacion[]
 
   @@index([ventaId])
   @@index([fecha])
@@ -296,33 +313,33 @@ model DevolucionItem {
 }
 
 model Garantia {
-  id                    String   @id @default(cuid())
-  ventaItemId           String
-  fechaReclamo          DateTime @default(now())
-  descripcion           String
-  tipo                  String // REPARACION | REEMPLAZO
+  id                     String   @id @default(cuid())
+  ventaItemId            String
+  fechaReclamo           DateTime @default(now())
+  descripcion            String
+  tipo                   String // REPARACION | REEMPLAZO
   movimientoInventarioId String?
 
-  ventaItem VentaItem            @relation(fields: [ventaItemId], references: [id])
+  ventaItem  VentaItem             @relation(fields: [ventaItemId], references: [id])
   movimiento MovimientoInventario? @relation(fields: [movimientoInventarioId], references: [id])
 
   @@index([ventaItemId])
 }
 
 model LiquidacionOperario {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   tallerId    String
   fecha       DateTime // día (normalizado a 00:00)
-  estado      String   @default("ABIERTA") // ABIERTA | CERRADA
-  totalCUP    Decimal  @default(0)
+  estado      String    @default("ABIERTA") // ABIERTA | CERRADA
+  totalCUP    Decimal   @default(0)
   cerradaPor  String?
   fechaCierre DateTime?
 
-  taller    Taller              @relation(fields: [tallerId], references: [id])
-  cerradaPorUsuario Usuario?    @relation("LiquidacionCerradaPor", fields: [cerradaPor], references: [id])
-  lineas    LiquidacionLinea[]
-  pagos     PagoLiquidacion[]
-  ajustes   AjusteLiquidacion[]
+  taller            Taller              @relation(fields: [tallerId], references: [id])
+  cerradaPorUsuario Usuario?            @relation("LiquidacionCerradaPor", fields: [cerradaPor], references: [id])
+  lineas            LiquidacionLinea[]
+  pagos             PagoLiquidacion[]
+  ajustes           AjusteLiquidacion[]
 
   @@unique([tallerId, fecha])
   @@index([fecha])
@@ -386,18 +403,18 @@ model TasaCambio {
 }
 
 model AuditLog {
-  id            String   @id @default(cuid())
-  usuarioId     String?
-  tallerId      String?
-  accion        String
-  entidad       String
-  entidadId     String?
-  datosAntes    String? // JSON serializado
-  datosDespues  String? // JSON serializado
-  ip            String?
-  userAgent     String?
-  resultado     String // OK | DENEGADO
-  fecha         DateTime @default(now())
+  id           String   @id @default(cuid())
+  usuarioId    String?
+  tallerId     String?
+  accion       String
+  entidad      String
+  entidadId    String?
+  datosAntes   String? // JSON serializado
+  datosDespues String? // JSON serializado
+  ip           String?
+  userAgent    String?
+  resultado    String // OK | DENEGADO
+  fecha        DateTime @default(now())
 
   usuario Usuario? @relation(fields: [usuarioId], references: [id])
   taller  Taller?  @relation(fields: [tallerId], references: [id])
