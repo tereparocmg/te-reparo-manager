@@ -40,10 +40,10 @@ export const GET = route(async (req: NextRequest) => {
     ...(q
       ? {
           OR: [
-            { nombre: { contains: q, mode: 'insensitive' } },
-            { codigoInterno: { contains: q, mode: 'insensitive' } },
-            { codigoBarras: { contains: q, mode: 'insensitive' } },
-            { categoria: { contains: q, mode: 'insensitive' } },
+            { nombre: { contains: q } },
+            { codigoInterno: { contains: q } },
+            { codigoBarras: { contains: q } },
+            { categoria: { contains: q } },
           ],
         }
       : {}),
@@ -170,6 +170,12 @@ export const POST = route(async (req: NextRequest) => {
       })
       await tx.producto.update({ where: { id: producto.id }, data: { cantidad: datos.cantidad! } })
     }
+    // Imágenes del producto (URLs de ImageKit subidas antes desde el navegador)
+    if (datos.imagenesUrls?.length) {
+      await tx.imagenProducto.createMany({
+        data: datos.imagenesUrls.map((url, orden) => ({ productoId: producto.id, url, orden })),
+      })
+    }
     return producto
   })
 
@@ -216,7 +222,24 @@ export const PATCH = route(async (req: NextRequest) => {
     data.activo = datos.activo
   }
 
-  const producto = await db.producto.update({ where: { id }, data })
+  // Imágenes: si el cuerpo trae «imagenesUrls» se sincroniza la tabla
+  // ImagenProducto con la lista completa (borra las que ya no están y crea
+  // las nuevas con su orden). Si el campo no llega (p. ej. PATCH que solo
+  // cambia «activo»), las imágenes no se tocan.
+  const sincronizarImagenes = datos.imagenesUrls !== undefined
+
+  const producto = await db.$transaction(async (tx) => {
+    const p = await tx.producto.update({ where: { id }, data })
+    if (sincronizarImagenes) {
+      await tx.imagenProducto.deleteMany({ where: { productoId: id } })
+      if (datos.imagenesUrls!.length > 0) {
+        await tx.imagenProducto.createMany({
+          data: datos.imagenesUrls!.map((url, orden) => ({ productoId: id, url, orden })),
+        })
+      }
+    }
+    return p
+  })
   await registrarLog({
     req,
     usuarioId: usuario.id,
@@ -226,7 +249,10 @@ export const PATCH = route(async (req: NextRequest) => {
     entidadId: id,
     resultado: 'OK',
     antes: { nombre: antes.nombre, categoria: antes.categoria, precio: antes.precio.toString(), activo: antes.activo },
-    despues: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v?.toString?.() ?? v])),
+    despues: {
+      ...Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v?.toString?.() ?? v])),
+      ...(sincronizarImagenes ? { imagenes: datos.imagenesUrls!.length } : {}),
+    },
   })
   return NextResponse.json(serializar({ producto }))
 })

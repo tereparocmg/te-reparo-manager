@@ -71,6 +71,12 @@ export const productoSchema = z.object({
   pagoOperarioValor: zDecimalNoNeg.optional(),
   garantiaDias: z.number().int().min(0).max(3650).optional(),
   activo: z.boolean().optional(),
+  // Imágenes del producto: URLs de ImageKit (subidas desde el navegador con
+  // firma de /api/upload-auth). Al guardar se sincroniza la tabla ImagenProducto.
+  imagenesUrls: z
+    .array(z.string().max(600).regex(/^https?:\/\//, 'URL de imagen inválida'))
+    .max(10, 'Máximo 10 imágenes por producto')
+    .optional(),
 })
 
 export const productoUpdateSchema = productoSchema.partial().omit({ tallerId: true, cantidad: true })

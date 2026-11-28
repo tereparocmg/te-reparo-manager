@@ -19,6 +19,7 @@
     "db:stop": "bun scripts/pg.ts stop",
     "db:status": "bun scripts/pg.ts status",
     "db:migrar-sqlite": "bun scripts/migrar-sqlite-a-postgres.ts",
+    "db:sincronizar-caridad": "bun prisma/sincronizar-caridad.ts",
     "postinstall": "prisma generate || true"
   },
   "dependencies": {
@@ -26,6 +27,7 @@
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@hookform/resolvers": "^5.1.1",
+    "@imagekit/next": "^2.1.6",
     "@mdxeditor/editor": "^3.39.1",
     "@prisma/client": "^6.11.1",
     "@radix-ui/react-accordion": "^1.2.11",
