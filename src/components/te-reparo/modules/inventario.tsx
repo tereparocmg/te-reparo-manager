@@ -38,6 +38,9 @@ import {
   Search,
   Tag,
   Printer,
+  ImageIcon,
+  X,
+  Loader2,
 } from "lucide-react";
 import { api } from "@/lib/api-client";
 import { useApp } from "@/lib/store";
@@ -50,6 +53,7 @@ import {
   fmtFechaHora,
 } from "@/lib/formato";
 import { code128Svg } from "@/lib/barcode";
+import { subirImagen, urlOptimizada } from "@/lib/imagenes";
 import { useGuardarConCtrlS } from "@/hooks/use-ctrl-s";
 import { imprimirTicket } from "@/lib/imprimir";
 import { useTablaTeclado } from "@/hooks/use-tabla-teclado";
@@ -57,6 +61,7 @@ import { usePaginacion } from "@/hooks/use-paginacion";
 import { ConfirmarPeligroso } from "../confirmar-peligroso";
 import { Kbd } from "../kbd";
 import { TablePagination, FilasEsqueleto } from "../table-pagination";
+import { ModalImagenesProducto } from "../modal-imagenes-producto";
 
 interface Producto {
   id: string;
@@ -165,6 +170,16 @@ export function Inventario() {
   const [modalHistorial, setModalHistorial] = useState(false);
   const [movimientos, setMovimientos] = useState<Movimiento[]>([]);
   const [modalEtiqueta, setModalEtiqueta] = useState(false);
+  // Producto cuyas imágenes se ven en el modal (se piden SOLO al pulsar el
+  // botón de imágenes de la fila, no junto con la tabla).
+  const [modalImagenes, setModalImagenes] = useState<{
+    id: string;
+    nombre: string;
+  } | null>(null);
+  // Imágenes del formulario de producto: URLs ya guardadas + recién subidas.
+  // null = no se pudieron cargar al abrir la edición (no se tocan al guardar).
+  const [imagenesForm, setImagenesForm] = useState<string[] | null>([]);
+  const [subiendoImagenes, setSubiendoImagenes] = useState(false);
 
   const cargar = useCallback(async () => {
     if (!tallerId) return;
@@ -244,6 +259,7 @@ export function Inventario() {
 
   function abrirNuevo() {
     setProductoEdit({ id: null, datos: { ...FORM_VACIO } });
+    setImagenesForm([]);
     setModalProducto(true);
   }
 
@@ -265,7 +281,48 @@ export function Inventario() {
         garantiaDias: String(p.garantiaDias ?? 0),
       },
     });
+    // Las imágenes se cargan al ABRIR el formulario de edición (no con la tabla).
+    setImagenesForm(null);
+    api
+      .get<{ imagenes: Array<{ id: string; url: string }> }>(
+        `/api/productos/imagenes?productoId=${p.id}`,
+      )
+      .then((r) => setImagenesForm(r.imagenes.map((i) => i.url)))
+      .catch(() => {});
     setModalProducto(true);
+  }
+
+  /** Sube los archivos elegidos a ImageKit (desde el navegador, con firma
+   *  del servidor) y añade sus URLs a la lista del formulario. */
+  async function subirImagenes(archivos: FileList | null) {
+    if (!archivos?.length) return;
+    const pendientes = Array.from(archivos).filter((a) =>
+      a.type.startsWith("image/"),
+    );
+    if (pendientes.length === 0) {
+      toast.error("Solo se pueden subir archivos de imagen");
+      return;
+    }
+    if ((imagenesForm?.length ?? 0) + pendientes.length > 10) {
+      toast.error("Máximo 10 imágenes por producto");
+      return;
+    }
+    setSubiendoImagenes(true);
+    try {
+      for (const archivo of pendientes) {
+        const url = await subirImagen(archivo);
+        setImagenesForm((prev) => [...(prev ?? []), url]);
+      }
+      toast.success(
+        `${pendientes.length} ${pendientes.length === 1 ? "imagen subida" : "imágenes subidas"}`,
+      );
+    } catch (e) {
+      toast.error(
+        e instanceof Error ? e.message : "Error al subir las imágenes",
+      );
+    } finally {
+      setSubiendoImagenes(false);
+    }
   }
 
   async function guardarProducto() {
@@ -290,6 +347,9 @@ export function Inventario() {
         cuerpo.pagoOperarioValor = parseFloat(d.pagoOperarioValor || "0");
         cuerpo.garantiaDias = parseInt(d.garantiaDias || "0", 10);
       }
+      // Imágenes: la lista completa sincroniza la tabla ImagenProducto
+      // (null = no se cargaron al abrir → no se tocan las existentes).
+      if (imagenesForm !== null) cuerpo.imagenesUrls = imagenesForm;
       if (!productoEdit.id) {
         await api.post(`/api/productos`, {
           ...cuerpo,
@@ -302,6 +362,7 @@ export function Inventario() {
         toast.success("Producto actualizado");
       }
       setModalProducto(false);
+      setImagenesForm([]);
       cargar();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Error al guardar producto");
@@ -421,9 +482,11 @@ export function Inventario() {
     <div className="space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <h1 className="text-xl font-bold">Inventario</h1>
-        <Button onClick={abrirNuevo}>
-          <Plus className="h-4 w-4 mr-1" /> Nuevo producto
-        </Button>
+        {esAdmin && (
+          <Button onClick={abrirNuevo}>
+            <Plus className="h-4 w-4 mr-1" /> Nuevo producto
+          </Button>
+        )}
       </div>
 
       {/* Filtros */}
@@ -640,6 +703,17 @@ export function Inventario() {
                         <Button
                           size="sm"
                           variant="ghost"
+                          title="Ver imágenes del producto"
+                          onClick={() =>
+                            setModalImagenes({ id: p.id, nombre: p.nombre })
+                          }
+                          aria-label={`Imágenes de ${p.nombre}`}
+                        >
+                          <ImageIcon className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
                           title="Historial de movimientos"
                           onClick={() => abrirHistorial(p)}
                           aria-label={`Historial de ${p.nombre}`}
@@ -658,6 +732,7 @@ export function Inventario() {
                         >
                           <Tag className="h-4 w-4" />
                         </Button>
+
                         {esAdmin && (
                           <Button
                             size="sm"
@@ -669,6 +744,7 @@ export function Inventario() {
                             <Pencil className="h-4 w-4" />
                           </Button>
                         )}
+
                         {esAdmin && p.activo && (
                           <ConfirmarPeligroso
                             etiqueta="Desactivar"
@@ -853,7 +929,7 @@ export function Inventario() {
                   Campos sensibles (solo ADMIN)
                 </div>
                 <div>
-                  <Label htmlFor="prod-costo">Costo (USD)</Label>
+                  <Label htmlFor="prod-costo">Costo (CUP)</Label>
                   <Input
                     id="prod-costo"
                     inputMode="decimal"
@@ -940,6 +1016,70 @@ export function Inventario() {
                   />
                 </div>
               </>
+            )}
+          </div>
+          {/* Imágenes del producto: se suben a ImageKit (con firma de
+              /api/upload-auth) y sus URLs se guardan con el producto
+              (tabla ImagenProducto); se sirven optimizadas (WebP al vuelo). */}
+          <div className="border-t pt-3 mt-1">
+            <Label htmlFor="prod-imagenes">
+              Imágenes del producto (hasta 10)
+            </Label>
+            <p className="text-xs text-muted-foreground mb-2">
+              Se suben al elegir el archivo; ImageKit las sirve optimizadas
+              (WebP). Se guardan con el producto y se ven con el botón de
+              imágenes del POS y del inventario.
+            </p>
+            <div className="flex items-center gap-2">
+              <input
+                id="prod-imagenes"
+                type="file"
+                accept="image/*"
+                multiple
+                disabled={subiendoImagenes}
+                onChange={(e) => {
+                  subirImagenes(e.target.files);
+                  e.target.value = "";
+                }}
+                className="text-xs text-muted-foreground file:mr-2 file:rounded-md file:border-0 file:bg-secondary file:px-2 file:py-1 file:text-xs file:font-medium hover:file:bg-accent cursor-pointer"
+                aria-label="Elegir imágenes para subir"
+              />
+              {subiendoImagenes && (
+                <span
+                  className="flex items-center gap-1 text-xs text-muted-foreground"
+                  role="status"
+                >
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />{" "}
+                  Subiendo…
+                </span>
+              )}
+            </div>
+            {(imagenesForm?.length ?? 0) > 0 && (
+              <div className="grid grid-cols-5 gap-2 mt-3">
+                {imagenesForm?.map((url, i) => (
+                  <div key={url} className="relative">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={urlOptimizada(url, 400)}
+                      alt={`Imagen ${i + 1}`}
+                      className="w-full h-16 object-cover rounded-md border bg-muted"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setImagenesForm((prev) =>
+                          (prev ?? []).filter((u) => u !== url),
+                        )
+                      }
+                      className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-destructive text-white flex items-center justify-center hover:opacity-80"
+                      aria-label={`Quitar imagen ${i + 1}`}
+                      title="Quitar imagen"
+                    >
+                      <X className="h-3 w-3" aria-hidden />
+                    </button>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
           <DialogFooter>
@@ -1259,6 +1399,13 @@ export function Inventario() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* ============ Modal imágenes del producto ============ */}
+      <ModalImagenesProducto
+        abierta={!!modalImagenes}
+        onCerrar={() => setModalImagenes(null)}
+        producto={modalImagenes}
+      />
     </div>
   );
 }
